@@ -75,6 +75,9 @@ export default function LandingPage() {
               Book a call
             </a>
           </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/templates">Free templates</Link>
+          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/login">Sign in</Link>
           </Button>
@@ -212,6 +215,10 @@ export default function LandingPage() {
         © {new Date().getFullYear()} ProposalKit. Built for freelancers and
         consultants.
         <p className="mt-2">
+          <Link href="/templates" className="hover:underline">
+            Free proposal templates
+          </Link>
+          {" · "}
           <a href="/privacy" className="hover:underline">
             Privacy
           </a>
