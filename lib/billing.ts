@@ -8,6 +8,8 @@ export interface PlanInfo {
   priceLabel: string;
   // New proposals per calendar month. null = unlimited.
   monthlyProposals: number | null;
+  // People in the workspace, owner included.
+  seats: number;
   priceId: string | undefined;
   featured?: boolean;
   features: string[];
@@ -21,6 +23,7 @@ export const PLANS: Record<Plan, PlanInfo> = {
     name: "Solo",
     priceLabel: "$29/mo",
     monthlyProposals: 10,
+    seats: 1,
     priceId: process.env.STRIPE_PRICE_SOLO,
     features: [
       "10 new proposals a month",
@@ -34,10 +37,12 @@ export const PLANS: Record<Plan, PlanInfo> = {
     name: "Pro",
     priceLabel: "$59/mo",
     monthlyProposals: null,
+    seats: 5,
     priceId: process.env.STRIPE_PRICE_PRO,
     featured: true,
     features: [
       "Unlimited proposals",
+      "Up to 5 people on your team",
       "Everything in Solo",
       "Your brand only (no ProposalKit footer)",
       "Priority email support",
@@ -75,6 +80,8 @@ export interface Entitlement {
   canCreate: boolean;
   monthlyProposals: number | null;
   proposalsThisMonth: number;
+  // People the workspace can have, owner included.
+  seats: number;
   trialEndsAt: string | null;
   trialDaysLeft: number;
   // Show the "Sent with ProposalKit" footer on public pages and PDFs.
@@ -117,6 +124,7 @@ export function computeEntitlement(
       canEdit: true,
       canCreate: cap === null || proposalsThisMonth < cap,
       monthlyProposals: cap,
+      seats: PLANS[plan].seats,
       showBranding: plan !== "pro",
     };
   }
@@ -129,6 +137,7 @@ export function computeEntitlement(
       canEdit: true,
       canCreate: true,
       monthlyProposals: null,
+      seats: PLANS.pro.seats,
       showBranding: true,
     };
   }
@@ -139,6 +148,7 @@ export function computeEntitlement(
     canEdit: false,
     canCreate: false,
     monthlyProposals: 0,
+    seats: 1,
     showBranding: true,
   };
 }
@@ -151,26 +161,31 @@ function startOfMonthUtc(now = new Date()) {
 
 export async function countProposalsThisMonth(
   supabase: SupabaseClient,
-  userId: string
+  workspaceId: string
 ) {
   const { count } = await supabase
     .from("proposals")
     .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
+    .eq("workspace_id", workspaceId)
     .gte("created_at", startOfMonthUtc());
   return count ?? 0;
 }
 
+/**
+ * A workspace's plan and limits. The workspace id is its owner's profile id,
+ * and the returned profile is the owner's (business name, payouts, billing).
+ * Pass the service client: teammates can't read the owner's profile.
+ */
 export async function loadEntitlement(
   supabase: SupabaseClient,
-  userId: string
+  workspaceId: string
 ): Promise<{ profile: Profile | null; entitlement: Entitlement }> {
   const { data: profile } = await supabase
     .from("profiles")
     .select("*")
-    .eq("id", userId)
+    .eq("id", workspaceId)
     .maybeSingle<Profile>();
-  const count = await countProposalsThisMonth(supabase, userId);
+  const count = await countProposalsThisMonth(supabase, workspaceId);
   return { profile, entitlement: computeEntitlement(profile, count) };
 }
 

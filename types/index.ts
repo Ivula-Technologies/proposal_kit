@@ -21,7 +21,8 @@ export interface Profile {
 
 export interface Proposal {
   id: string;
-  user_id: string;
+  workspace_id: string; // the tenant; equals the workspace owner's profile id
+  user_id: string | null; // who created it
   title: string;
   client_name: string | null;
   client_email: string | null;
@@ -69,7 +70,7 @@ export interface Database {
       };
       proposals: {
         Row: Proposal;
-        Insert: Partial<Proposal> & { user_id: string; title: string };
+        Insert: Partial<Proposal> & { workspace_id: string; title: string };
         Update: Partial<Proposal>;
       };
       signatures: {

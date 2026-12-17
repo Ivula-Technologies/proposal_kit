@@ -7,6 +7,7 @@ import { contentVersion } from "@/lib/content-version";
 import { formatDay, isExpired } from "@/lib/followups";
 import { isUuid } from "@/lib/validate";
 import { PublicProposalClient } from "./PublicProposalClient";
+import { roleIn } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function PublicProposalPage(props: {
 
   const { profile, entitlement } = await loadEntitlement(
     supabase,
-    proposal.user_id
+    proposal.workspace_id
   );
 
   // The client's first open is recorded by the page itself once it loads
@@ -51,7 +52,8 @@ export default async function PublicProposalPage(props: {
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();
-  const isOwner = user?.id === proposal.user_id;
+  // The sender and their teammates see it as a preview.
+  const isOwner = !!user && !!(await roleIn(supabase, user.id, proposal.workspace_id));
 
   return (
     <PublicProposalClient

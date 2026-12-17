@@ -7,6 +7,11 @@
 -- own rows and edit its own display name/business name. Every write that
 -- touches money, plan limits or signatures goes through app/api/* with the
 -- service-role key, after the route has checked the user.
+--
+-- Tenancy: every proposal belongs to a workspace (one paying account, its
+-- owner plus invited teammates). All tenants share this one database; RLS
+-- and the API routes only ever return rows from workspaces the signed-in
+-- person is a member of. See "workspaces" below.
 
 -- ── profiles ────────────────────────────────────────────────────────
 create table if not exists profiles (
@@ -58,6 +63,10 @@ begin
   insert into public.profiles (id, email, full_name)
   values (new.id, new.email, new.raw_user_meta_data->>'full_name')
   on conflict (id) do nothing;
+  -- Everyone owns a workspace from day one (its id is their own id).
+  insert into public.workspace_members (workspace_id, user_id, role)
+  values (new.id, new.id, 'owner')
+  on conflict do nothing;
   return new;
 end;
 $$;
@@ -66,6 +75,86 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+
+-- ── workspaces (teams) ──────────────────────────────────────────────
+-- A workspace is one paying account. Its id IS the owner's profile id, so
+-- the plan, trial, Stripe billing and payout account stay on the owner's
+-- profile, and every existing account is already a one-person workspace:
+-- no data is copied and nothing else has to be kept in sync.
+-- Profiles for any login created before the profile trigger existed.
+insert into profiles (id, email)
+select u.id, u.email from auth.users u
+on conflict (id) do nothing;
+
+create table if not exists workspace_members (
+  workspace_id  uuid not null references profiles(id) on delete cascade,
+  user_id       uuid not null references profiles(id) on delete cascade,
+  role          text not null default 'member',
+  created_at    timestamptz not null default now(),
+  primary key (workspace_id, user_id)
+);
+create index if not exists workspace_members_user_idx on workspace_members (user_id);
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'workspace_members_role_check') then
+    alter table workspace_members add constraint workspace_members_role_check
+      check (role in ('owner', 'admin', 'member'));
+  end if;
+  -- The owner is exactly the person whose id the workspace carries.
+  if not exists (select 1 from pg_constraint where conname = 'workspace_members_owner_check') then
+    alter table workspace_members add constraint workspace_members_owner_check
+      check ((role = 'owner') = (workspace_id = user_id));
+  end if;
+end $$;
+
+insert into workspace_members (workspace_id, user_id, role)
+select id, id, 'owner' from profiles
+on conflict do nothing;
+
+-- True when the signed-in person belongs to the workspace. Used by every
+-- policy below. security definer so it can read workspace_members without
+-- the policy on that table calling itself.
+create or replace function public.is_workspace_member(ws uuid)
+returns boolean
+language sql
+stable
+security definer set search_path = public
+as $$
+  select exists (
+    select 1 from workspace_members
+    where workspace_id = ws and user_id = auth.uid()
+  );
+$$;
+revoke all on function public.is_workspace_member(uuid) from public, anon;
+grant execute on function public.is_workspace_member(uuid) to authenticated;
+
+alter table workspace_members enable row level security;
+drop policy if exists "member read" on workspace_members;
+create policy "member read" on workspace_members
+  for select using (public.is_workspace_member(workspace_id));
+-- Joining, roles and removal go through /api/team (service role).
+revoke insert, update, delete on workspace_members from anon, authenticated;
+grant select on workspace_members to authenticated;
+
+-- Invite links. Only a hash of the token is stored; the link itself is
+-- emailed (or copied) once. Server only.
+create table if not exists workspace_invites (
+  id            uuid primary key default gen_random_uuid(),
+  workspace_id  uuid not null references profiles(id) on delete cascade,
+  email         text not null,
+  role          text not null default 'member' check (role in ('admin', 'member')),
+  token_hash    text not null unique,
+  invited_by    uuid references profiles(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  expires_at    timestamptz not null default (now() + interval '14 days'),
+  accepted_at   timestamptz
+);
+create unique index if not exists workspace_invites_open_idx
+  on workspace_invites (workspace_id, lower(email)) where accepted_at is null;
+alter table workspace_invites enable row level security;
+revoke all on workspace_invites from anon, authenticated;
 
 
 -- ── proposals ───────────────────────────────────────────────────────
@@ -103,6 +192,31 @@ alter table proposals add column if not exists deposit_percent  smallint;  -- 1-
 -- The open Stripe Checkout for the deposit, reused so a double click or a
 -- second tab cannot start (and charge) two payments.
 alter table proposals add column if not exists deposit_checkout_session text;
+-- The workspace (tenant) that owns the proposal. user_id is who created it;
+-- if that teammate later deletes their login the proposal stays with the
+-- workspace instead of disappearing.
+alter table proposals add column if not exists workspace_id uuid references profiles(id) on delete cascade;
+update proposals set workspace_id = user_id where workspace_id is null;
+alter table proposals alter column workspace_id set not null;
+alter table proposals drop constraint if exists proposals_user_id_fkey;
+alter table proposals add constraint proposals_user_id_fkey
+  foreign key (user_id) references auth.users(id) on delete set null;
+
+-- A proposal inserted without a workspace (older app code during an
+-- upgrade) lands in its creator's own workspace.
+create or replace function public.proposals_default_workspace()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.workspace_id := coalesce(new.workspace_id, new.user_id);
+  return new;
+end;
+$$;
+drop trigger if exists proposals_default_workspace on proposals;
+create trigger proposals_default_workspace
+  before insert on proposals
+  for each row execute function public.proposals_default_workspace();
 
 do $$
 begin
@@ -121,6 +235,7 @@ begin
 end $$;
 
 create index if not exists proposals_user_created_idx on proposals (user_id, created_at desc);
+create index if not exists proposals_workspace_created_idx on proposals (workspace_id, created_at desc);
 create index if not exists proposals_reminders_idx on proposals (sent_at)
   where auto_remind and status in ('sent', 'viewed');
 
@@ -128,10 +243,12 @@ alter table proposals enable row level security;
 drop policy if exists "owner only" on proposals;
 drop policy if exists "owner read" on proposals;
 drop policy if exists "owner delete" on proposals;
-create policy "owner read" on proposals
-  for select using (auth.uid() = user_id);
-create policy "owner delete" on proposals
-  for delete using (auth.uid() = user_id);
+drop policy if exists "member read" on proposals;
+drop policy if exists "member delete" on proposals;
+create policy "member read" on proposals
+  for select using (public.is_workspace_member(workspace_id));
+create policy "member delete" on proposals
+  for delete using (public.is_workspace_member(workspace_id) and status <> 'signed');
 
 -- Inserts and edits go through /api/proposals so plan limits, signed-lock
 -- and deposit rules can't be skipped from the browser.
@@ -154,9 +271,13 @@ alter table signatures enable row level security;
 -- Signatures are only written by /api/sign (service role).
 drop policy if exists "public insert" on signatures;
 drop policy if exists "owner read" on signatures;
-create policy "owner read" on signatures
+drop policy if exists "member read" on signatures;
+create policy "member read" on signatures
   for select using (
-    proposal_id in (select id from proposals where user_id = auth.uid())
+    exists (
+      select 1 from proposals p
+      where p.id = proposal_id and public.is_workspace_member(p.workspace_id)
+    )
   );
 revoke insert, update, delete on signatures from anon, authenticated;
 
@@ -171,10 +292,14 @@ create table if not exists templates (
   is_default     boolean default false,
   created_at     timestamptz default now()
 );
+alter table templates add column if not exists workspace_id uuid references profiles(id) on delete cascade;
+update templates set workspace_id = user_id where workspace_id is null and user_id is not null;
 alter table templates enable row level security;
 drop policy if exists "owner or default" on templates;
-create policy "owner or default" on templates
-  for select using (auth.uid() = user_id or is_default = true);
+drop policy if exists "member or default" on templates;
+create policy "member or default" on templates
+  for select using (is_default = true or public.is_workspace_member(workspace_id));
+revoke insert, update, delete on templates from anon, authenticated;
 
 
 -- ── updated_at trigger for proposals ───────────────────────────────
@@ -226,10 +351,13 @@ on conflict (id) do nothing;
 
 drop policy if exists "public insert signatures" on storage.objects;
 drop policy if exists "owner read signatures" on storage.objects;
-create policy "owner read signatures" on storage.objects
+drop policy if exists "member read signatures" on storage.objects;
+create policy "member read signatures" on storage.objects
   for select using (
     bucket_id = 'signatures'
-    and (storage.foldername(name))[1] in (
-      select id::text from proposals where user_id = auth.uid()
+    and exists (
+      select 1 from public.proposals p
+      where p.id::text = (storage.foldername(name))[1]
+        and public.is_workspace_member(p.workspace_id)
     )
   );

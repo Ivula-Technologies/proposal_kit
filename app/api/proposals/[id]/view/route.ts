@@ -6,6 +6,7 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { sendOwnerNotice } from "@/lib/resend";
 import { isUuid } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { proposalContact, roleIn } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -29,16 +30,18 @@ export async function POST(
   const supabase = createServiceClient();
   const { data: proposal } = await supabase
     .from("proposals")
-    .select("id, user_id, title, client_name, status, viewed_at")
+    .select("id, user_id, workspace_id, title, client_name, status, viewed_at")
     .eq("id", params.id)
     .maybeSingle();
   if (!proposal || proposal.viewed_at) return NextResponse.json({ ok: true });
 
-  // The sender previewing their own link doesn't count.
+  // The sender or a teammate previewing the link doesn't count.
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();
-  if (user?.id === proposal.user_id) return NextResponse.json({ ok: true });
+  if (user && (await roleIn(supabase, user.id, proposal.workspace_id))) {
+    return NextResponse.json({ ok: true });
+  }
 
   // A signed or declined proposal is never downgraded.
   const nextStatus =
@@ -52,16 +55,12 @@ export async function POST(
     .select("id");
 
   if (claimed?.length && nextStatus === "viewed") {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("email")
-      .eq("id", proposal.user_id)
-      .maybeSingle();
-    if (profile?.email) {
+    const contact = await proposalContact(supabase, proposal);
+    if (contact) {
       const who = proposal.client_name || "Your client";
       try {
         await sendOwnerNotice({
-          to: profile.email,
+          to: contact,
           subject: `${who} opened "${proposal.title}"`,
           title: "Your proposal was just opened",
           lines: [

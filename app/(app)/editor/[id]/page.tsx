@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { loadEntitlement } from "@/lib/billing";
 import { emailConfigured } from "@/lib/resend";
 import { safeBackHref } from "@/lib/dashboard-filter";
@@ -13,6 +13,7 @@ export default async function EditorPage(props: {
   const params = await props.params;
   const backHref = safeBackHref((await props.searchParams).back);
   const supabase = await createClient();
+  // RLS only returns proposals from the person's own workspaces.
   const { data: proposal } = await supabase
     .from("proposals")
     .select("*")
@@ -22,7 +23,9 @@ export default async function EditorPage(props: {
   if (!proposal) notFound();
 
   const [{ profile, entitlement }, { data: signature }] = await Promise.all([
-    loadEntitlement(supabase, proposal.user_id),
+    // The workspace owner's plan and payouts (service role: teammates can't
+    // read the owner's profile).
+    loadEntitlement(createServiceClient(), proposal.workspace_id),
     proposal.status === "signed"
       ? supabase
           .from("signatures")

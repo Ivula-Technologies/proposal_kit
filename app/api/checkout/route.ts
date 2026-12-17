@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   const { data: owner } = await supabase
     .from("profiles")
     .select("stripe_account_id, charges_enabled, business_name")
-    .eq("id", proposal.user_id)
+    .eq("id", proposal.workspace_id)
     .maybeSingle();
 
   if (!owner?.stripe_account_id || !owner.charges_enabled) {

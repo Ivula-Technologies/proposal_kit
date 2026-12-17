@@ -11,6 +11,7 @@ import { applySelection, depositFromPercent } from "@/lib/pricing";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isEmail, isUuid } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { proposalContact } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -189,7 +190,12 @@ export async function POST(request: Request) {
   // the signature: if the PDF can't render, the emails link to the signed
   // proposal instead.
   try {
-    const { profile, entitlement } = await loadEntitlement(supabase, proposal.user_id);
+    // Branding and payouts come from the workspace owner; the freelancer's
+    // copy goes to the teammate who wrote the proposal.
+    const [{ profile, entitlement }, contact] = await Promise.all([
+      loadEntitlement(supabase, proposal.workspace_id),
+      proposalContact(supabase, proposal),
+    ]);
     const branding = {
       businessName: profile?.business_name ?? null,
       showBranding: entitlement.showBranding,
@@ -218,15 +224,15 @@ export async function POST(request: Request) {
           pdfBuffer,
           proposalUrl,
           businessName: branding.businessName,
-          replyTo: profile?.email,
+          replyTo: contact ?? profile?.email,
           acceptedTotal: proposal.accepted_total,
         })
       );
     }
-    if (profile?.email) {
+    if (contact) {
       sends.push(
         sendSignedProposalEmail({
-          to: profile.email,
+          to: contact,
           proposalTitle: proposal.title,
           recipientLabel: "consultant",
           pdfBuffer,

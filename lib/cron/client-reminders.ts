@@ -17,7 +17,7 @@ export async function runClientReminders(supabase: SupabaseClient, baseUrl: stri
 
   const { data: due, error } = await supabase
     .from("proposals")
-    .select("id, user_id, title, client_name, client_email, status, viewed_at, sent_at, auto_remind, reminders_sent, expires_on")
+    .select("id, user_id, workspace_id, title, client_name, client_email, status, viewed_at, sent_at, auto_remind, reminders_sent, expires_on")
     .eq("auto_remind", true)
     .in("status", ["sent", "viewed"])
     .not("client_email", "is", null)
@@ -32,10 +32,10 @@ export async function runClientReminders(supabase: SupabaseClient, baseUrl: stri
   for (const proposal of due ?? []) {
     if (!reminderDue(proposal, now)) continue;
 
-    let owner = owners.get(proposal.user_id);
+    let owner = owners.get(proposal.workspace_id);
     if (!owner) {
-      owner = await loadEntitlement(supabase, proposal.user_id);
-      owners.set(proposal.user_id, owner);
+      owner = await loadEntitlement(supabase, proposal.workspace_id);
+      owners.set(proposal.workspace_id, owner);
     }
     // Follow-ups are part of the paid product; a lapsed account stops them.
     if (!owner.entitlement.canEdit) continue;

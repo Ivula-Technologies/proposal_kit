@@ -34,15 +34,23 @@ export async function runTrialReminders(supabase: SupabaseClient, baseUrl: strin
     for (const profile of profiles ?? []) {
       if (!profile.email) continue;
       if (profile.subscription_status && LIVE.has(profile.subscription_status)) continue;
+      // Teammates invited into someone else's workspace never chose a
+      // trial of their own, so they don't get trial emails.
+      const { count: teams } = await supabase
+        .from("workspace_members")
+        .select("workspace_id", { count: "exact", head: true })
+        .eq("user_id", profile.id)
+        .neq("workspace_id", profile.id);
+      if (teams) continue;
 
       const { count: total } = await supabase
         .from("proposals")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", profile.id);
+        .eq("workspace_id", profile.id);
       const { count: signed } = await supabase
         .from("proposals")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", profile.id)
+        .eq("workspace_id", profile.id)
         .eq("status", "signed");
 
       const proof = signed

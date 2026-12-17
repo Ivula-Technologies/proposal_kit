@@ -6,11 +6,12 @@ import { loadEntitlement } from "@/lib/billing";
 import { rateLimit } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { memberWorkspaceIds } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-// Owner-only PDF download. Clients get their signed copy by email, so
+// Workspace-members-only PDF download. Clients get their signed copy by email, so
 // this route never launches Chromium for anonymous visitors.
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
     .from("proposals")
     .select("*")
     .eq("id", proposalId)
-    .eq("user_id", user.id)
+    .in("workspace_id", await memberWorkspaceIds(supabase, user.id))
     .maybeSingle();
 
   if (!proposal) {
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const { profile, entitlement } = await loadEntitlement(supabase, user.id);
+  const { profile, entitlement } = await loadEntitlement(supabase, proposal.workspace_id);
 
   try {
     const pdfBuffer = await renderProposalToPdf({
