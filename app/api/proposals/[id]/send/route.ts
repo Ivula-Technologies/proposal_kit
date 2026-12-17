@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { emailConfigured, sendProposalToClient } from "@/lib/resend";
 import { isEmail, isUuid } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { memberWorkspaceIds } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -53,7 +54,7 @@ export async function POST(
     .from("proposals")
     .select("*")
     .eq("id", params.id)
-    .eq("user_id", user.id)
+    .in("workspace_id", await memberWorkspaceIds(service, user.id))
     .maybeSingle();
   if (!proposal) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -77,7 +78,7 @@ export async function POST(
     );
   }
 
-  const { profile, entitlement } = await loadEntitlement(service, user.id);
+  const { profile, entitlement } = await loadEntitlement(service, proposal.workspace_id);
   if (!entitlement.canEdit) {
     return NextResponse.json(
       { error: "Your free trial has ended", code: UPGRADE_REQUIRED },
@@ -103,7 +104,8 @@ export async function POST(
       senderName,
       message,
       depositLabel,
-      replyTo: profile?.email ?? user.email ?? null,
+      // Replies go to the teammate who sent it.
+      replyTo: user.email ?? profile?.email ?? null,
     });
   } catch (err) {
     await reportError("send", err, "Failed to email proposal");

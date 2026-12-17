@@ -34,16 +34,26 @@ export async function runTrialReminders(supabase: SupabaseClient, baseUrl: strin
     for (const profile of profiles ?? []) {
       if (!profile.email) continue;
       if (profile.subscription_status && LIVE.has(profile.subscription_status)) continue;
-
       const { count: total } = await supabase
         .from("proposals")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", profile.id);
+        .eq("workspace_id", profile.id);
       const { count: signed } = await supabase
         .from("proposals")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", profile.id)
+        .eq("workspace_id", profile.id)
         .eq("status", "signed");
+
+      // Someone who only joined another team and never used their own
+      // workspace didn't choose a trial, so they don't get trial emails.
+      if (!total) {
+        const { count: teams } = await supabase
+          .from("workspace_members")
+          .select("workspace_id", { count: "exact", head: true })
+          .eq("user_id", profile.id)
+          .neq("workspace_id", profile.id);
+        if (teams) continue;
+      }
 
       const proof = signed
         ? `So far ${signed} of your ${total} proposal${total === 1 ? "" : "s"} ${signed === 1 ? "has" : "have"} been signed through ProposalKit.`

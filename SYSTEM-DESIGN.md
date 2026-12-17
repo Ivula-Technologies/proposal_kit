@@ -12,6 +12,17 @@ cPanel cron (daily) ──> /api/cron/daily      UptimeRobot ──> /api/health
 GitHub Actions: build package on every push, weekly encrypted DB backup
 ```
 
+## Tenants (workspaces)
+
+All customers share one Supabase database; nothing is created per customer.
+
+- A **workspace** is one paying account. Its id is the owner's profile id, so the plan, trial, Stripe billing and payout account stay on the owner's profile. Someone with no teammates is a one-person workspace.
+- `workspace_members` lists who is in each workspace and their role: **owner** (billing, payouts, roles), **admin** (invites and removes members), **member** (works on proposals).
+- Every proposal carries `workspace_id` (the tenant) and `user_id` (who wrote it). Opened, signed and deposit emails go to the person who wrote it while they're still on the team, otherwise to the owner.
+- People join through a one-time invite link (`/api/team/join`, 14 days, must sign in with the invited email; only a hash of the token is stored). Solo has 1 seat, Pro and the trial have 5.
+- Someone in more than one workspace switches in the top bar; the choice is a cookie and is always re-checked against membership.
+- The database function `is_workspace_member()` is the one rule every policy uses, so a missed filter in code still can't return another tenant's rows to a signed-in browser.
+
 ## What keeps it reliable
 
 | Risk | What handles it |
@@ -21,7 +32,7 @@ GitHub Actions: build package on every push, weekly encrypted DB backup
 | Two people sign at once | Signing claims the proposal in one conditional update. The second signer gets "already signed". |
 | Sender edits after the client opened the page | Signing checks a content fingerprint and asks the client to reload. |
 | Spam or abuse on public pages | Per-IP limits on signing, responding, checkout and view tracking (`lib/rate-limit.ts`). Proposal ids are unguessable UUIDs. |
-| A user reading someone else's data | Row Level Security on every table. Writes go through API routes that check ownership and plan limits. |
+| One customer seeing another customer's data | Multi-tenant by workspace (below). Row Level Security on every table checks workspace membership, and every API route, cron job, PDF and signature file is looked up by `workspace_id`. Writes go through API routes that also check the plan's limits. |
 | Something breaks and nobody notices | Errors are stored in `app_events`. The daily cron emails `ADMIN_EMAIL` a digest on days with errors. `/api/health` returns 503 when settings are missing, the database is down, or the daily cron has not run in the last 26 hours (including never: run the cron command once right after the first deploy so health turns green). UptimeRobot watches it. |
 | Losing the database | A weekly encrypted backup runs in GitHub Actions and is kept 90 days. Supabase also keeps its own daily backups on paid plans. |
 | A bad deploy | Uploads are manual zips. Keep the previous zip, and re-upload it to roll back. `schema.sql` only adds things, so it is safe to re-run. |
