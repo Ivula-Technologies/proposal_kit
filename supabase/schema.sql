@@ -138,6 +138,33 @@ create policy "member read" on workspace_members
 revoke insert, update, delete on workspace_members from anon, authenticated;
 grant select on workspace_members to authenticated;
 
+-- Adds someone to a workspace unless it is already full. The per-workspace
+-- lock makes the count-and-insert atomic, so two invites accepted at the
+-- same moment can't both take the last seat. Returns 'joined', 'already'
+-- or 'full'. Server only.
+create or replace function public.join_workspace(ws uuid, member uuid, member_role text, seat_limit int)
+returns text
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  taken int;
+begin
+  perform pg_advisory_xact_lock(hashtext('workspace:' || ws::text));
+  if exists (select 1 from workspace_members where workspace_id = ws and user_id = member) then
+    return 'already';
+  end if;
+  select count(*) into taken from workspace_members where workspace_id = ws;
+  if taken >= seat_limit then
+    return 'full';
+  end if;
+  insert into workspace_members (workspace_id, user_id, role) values (ws, member, member_role);
+  return 'joined';
+end;
+$$;
+revoke all on function public.join_workspace(uuid, uuid, text, int) from public, anon, authenticated;
+grant execute on function public.join_workspace(uuid, uuid, text, int) to service_role;
+
 -- Invite links. Only a hash of the token is stored; the link itself is
 -- emailed (or copied) once. Server only.
 create table if not exists workspace_invites (

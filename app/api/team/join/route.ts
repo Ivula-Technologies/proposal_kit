@@ -43,18 +43,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${base}/settings?team=${problem}#team`, 303);
   }
 
-  // Seats can have filled up since the invite went out.
-  const [{ entitlement }, { count }] = await Promise.all([
-    loadEntitlement(service, invite.workspace_id),
-    service
-      .from("workspace_members")
-      .select("user_id", { count: "exact", head: true })
-      .eq("workspace_id", invite.workspace_id),
-  ]);
-  if ((count ?? 1) >= entitlement.seats) {
-    return NextResponse.redirect(`${base}/settings?team=full#team`, 303);
-  }
-
   // Claim the invite first so a double click can't use it twice.
   const { data: claimed } = await service
     .from("workspace_invites")
@@ -66,16 +54,23 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${base}/settings?team=used#team`, 303);
   }
 
-  const { error } = await service
-    .from("workspace_members")
-    .upsert(
-      { workspace_id: invite.workspace_id, user_id: user.id, role: invite.role },
-      { onConflict: "workspace_id,user_id", ignoreDuplicates: true }
-    );
-  if (error) {
+  // The seat check and the insert happen in one locked database call, so
+  // two people accepting at once can't both take the last place.
+  const { entitlement } = await loadEntitlement(service, invite.workspace_id);
+  const { data: result, error } = await service.rpc("join_workspace", {
+    ws: invite.workspace_id,
+    member: user.id,
+    member_role: invite.role,
+    seat_limit: entitlement.seats,
+  });
+  if (error || result === "full") {
+    // Give the invite back so it still works once a place frees up.
     await service.from("workspace_invites").update({ accepted_at: null }).eq("id", invite.id);
-    await reportError("team", error, "Joining a workspace failed");
-    return NextResponse.redirect(`${base}/settings?team=error#team`, 303);
+    if (error) {
+      await reportError("team", error, "Joining a workspace failed");
+      return NextResponse.redirect(`${base}/settings?team=error#team`, 303);
+    }
+    return NextResponse.redirect(`${base}/settings?team=full#team`, 303);
   }
 
   return setWorkspaceCookie(NextResponse.redirect(`${base}/dashboard?joined=1`, 303), invite.workspace_id);
