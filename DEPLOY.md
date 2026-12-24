@@ -4,18 +4,23 @@ ProposalKit runs as a Node.js app (Next.js standalone server) under cPanel's **S
 
 Suggested address: `https://proposalkit.ivulatechnologies.com`. Replace it everywhere below if you pick another.
 
-## 1. Supabase (once)
+## 1. Neon database (once, free)
 
-1. Create a Supabase project (US East is a good default).
-2. SQL editor: run all of `supabase/schema.sql`. It is safe to re-run. Proposal templates are built into the app, so there's no seed step.
-3. Storage: check there is a **private** bucket called `signatures` (`schema.sql` creates it).
-4. Auth > URL Configuration: **Site URL** `https://proposalkit.ivulatechnologies.com`, and add `https://proposalkit.ivulatechnologies.com/auth/callback` (plus `http://localhost:3000/auth/callback` for dev) to **Redirect URLs**.
-5. Auth > Providers > Google (optional, recommended): create an OAuth client in Google Cloud with the callback URL Supabase shows, paste the ID and secret into Supabase.
-6. Project Settings > API: copy the URL, anon key and service-role key for step 5.
+1. Sign in at [neon.tech](https://neon.tech) (Continue with GitHub works) and create a project: Postgres 17, region closest to your cPanel server (**AWS Europe Central 1 (Frankfurt)** if it is in Germany): every page makes a few database calls, so the database should sit close to the app server, not the customers. The free plan is enough to start.
+2. **SQL Editor**: paste all of `db/schema.sql` and press **Run**. It is safe to re-run, and you run it again after each upgrade. Proposal templates are built into the app, so there's no seed step.
+3. **Connect**: copy the connection string with **Connection pooling ON** (the host has `-pooler` in it). That is `DATABASE_URL` in step 5. Copy the one with pooling **OFF** too, for the backup secret in SYSTEM-DESIGN.md.
+
+Sign-in (magic links and Google) and signature images live in this same database, so there's nothing else to create.
+
+## 1b. Sign-in (once)
+
+1. `BETTER_AUTH_SECRET`: any long random string, e.g. the output of `openssl rand -base64 32`. Changing it later signs everyone out.
+2. Magic links are emailed through Resend (step 2), so email must be set up before anyone can sign in with an email address.
+3. Google (optional, recommended): in Google Cloud > APIs & Services > Credentials, create an **OAuth client ID** (Web application) with the authorized redirect URI `https://proposalkit.ivulatechnologies.com/api/auth/callback/google` (and `http://localhost:3000/api/auth/callback/google` for dev). Put its ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them the Google button says it isn't available.
 
 ## 2. Resend (once)
 
-Verify a sending domain (for example `ivulatechnologies.com`) and set `RESEND_FROM_EMAIL` to an address on it, e.g. `ProposalKit <proposals@ivulatechnologies.com>`. Without it, signing still works, but no emails go out (the proposal itself, the opened/signed/deposit alerts and the signed copy) and the editor only offers **Copy link**.
+Verify a sending domain (for example `ivulatechnologies.com`) and set `RESEND_FROM_EMAIL` to an address on it, e.g. `ProposalKit <proposals@ivulatechnologies.com>`. Without it, nobody can sign in with a magic link (Google still works), no emails go out (the proposal itself, the opened/signed/deposit alerts and the signed copy) and the editor only offers **Copy link**.
 
 ## 3. Stripe (once, test mode first)
 
@@ -40,14 +45,13 @@ Deposit fees: client deposits are destination charges, and Stripe bills the card
 
 ## 4. Build the package
 
-Easiest: in GitHub, set repository variables `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_APP_URL` (Settings > Secrets and variables > Actions > Variables; they are baked into the browser bundle), then run **Actions > Build cPanel Package** on `main` and download the `proposalkit-cpanel` artifact.
+Easiest: run **Actions > Build cPanel Package** on `main` and download the `proposalkit-cpanel` artifact. The package has no keys baked in, so the same zip works for any database. Only set the repository variable `NEXT_PUBLIC_APP_URL` (Settings > Secrets and variables > Actions > Variables) if you use an address other than `https://proposalkit.ivulatechnologies.com`.
 
 Or build locally on Linux with Node 22:
 
 ```bash
 npm ci
-# with the three NEXT_PUBLIC_* values exported
-npm run build
+NEXT_PUBLIC_APP_URL=https://proposalkit.ivulatechnologies.com npm run build
 mkdir -p cpanel-package/.next
 cp -a .next/standalone/. cpanel-package/
 cp -a .next/static cpanel-package/.next/static
@@ -78,7 +82,7 @@ cp -a public cpanel-package/public
 3. Create a proposal from a template, set a **$1** deposit, add a client email you can read, then **Send to client**. **Preview** shows a preview banner and won't let you sign your own proposal.
 4. Open the emailed link in a private window. You should get a "just opened" email. Sign and pay with `4242 4242 4242 4242`. Check: the dashboard shows Signed and Deposit paid; both inboxes get the signed copy; you get a "deposit received" email; the payment shows under the connected account in Stripe, with a 33¢ application fee (2.9% + 30¢) on the platform side.
 5. Settings > **Choose Solo**, pay with the test card; the page should show Solo within a few seconds.
-6. Follow-ups: in Supabase SQL, run `update proposals set sent_at = now() - interval '3 days 1 hour' where id = '<a sent, unsigned proposal>';`, then run the daily cron command. The client gets "Following up: …" and the editor shows the next follow-up date. Set a past **Valid until** date and the client page says it expired and can't be signed. From the client link, **Request changes** and then **Decline** should each email you, and a declined proposal shows Declined on the dashboard until you Send again.
+6. Follow-ups: in the Neon SQL Editor, run `update proposals set sent_at = now() - interval '3 days 1 hour' where id = '<a sent, unsigned proposal>';`, then run the daily cron command. The client gets "Following up: …" and the editor shows the next follow-up date. Set a past **Valid until** date and the client page says it expired and can't be signed. From the client link, **Request changes** and then **Decline** should each email you, and a declined proposal shows Declined on the dashboard until you Send again.
 7. `curl -i https://proposalkit.ivulatechnologies.com/api/pdf?proposalId=00000000-0000-0000-0000-000000000000` returns **401**.
 
 ## Going live

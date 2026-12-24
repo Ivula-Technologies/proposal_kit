@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>Your account:</strong> your email address, and your name if you sign in with Google. Sign-in is
-          handled by Supabase; we never see a Google password.
+          handled by ProposalKit itself; we never see a Google password.
         </li>
         <li>
           <strong>Your business details:</strong> your name and business name, as you enter them in Settings.
@@ -50,7 +50,7 @@ export default function PrivacyPage() {
 
       <h2>Who processes it for us</h2>
       <ul>
-        <li>Supabase (database, sign-in and file storage)</li>
+        <li>Neon (database, including signature images)</li>
         <li>Stripe (subscriptions, client deposits and payouts)</li>
         <li>Resend (email delivery)</li>
         <li>Our hosting provider, which runs the website</li>

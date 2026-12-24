@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { renderProposalToPdf } from "@/lib/pdf";
 import { loadEntitlement } from "@/lib/billing";
 import { rateLimit } from "@/lib/rate-limit";
@@ -31,20 +31,20 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
-  const supabase = createServiceClient();
+  const db = createServiceClient();
 
-  const { data: proposal } = await supabase
+  const { data: proposal } = await db
     .from("proposals")
     .select("*")
     .eq("id", proposalId)
-    .in("workspace_id", await memberWorkspaceIds(supabase, user.id))
+    .in("workspace_id", await memberWorkspaceIds(db, user.id))
     .maybeSingle();
 
   if (!proposal) {
     return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
   }
 
-  const { data: signature } = await supabase
+  const { data: signature } = await db
     .from("signatures")
     .select("*")
     .eq("proposal_id", proposalId)
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
 
   let signatureImageUrl: string | null = null;
   if (signature?.signature_url) {
-    const { data: file } = await supabase.storage
+    const { data: file } = await db.storage
       .from("signatures")
       .download(signature.signature_url);
     if (file) {
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const { profile, entitlement } = await loadEntitlement(supabase, proposal.workspace_id);
+  const { profile, entitlement } = await loadEntitlement(db, proposal.workspace_id);
 
   try {
     const pdfBuffer = await renderProposalToPdf({

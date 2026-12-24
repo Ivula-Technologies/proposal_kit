@@ -3,7 +3,7 @@
 Proposals, contracts, and e-signatures for US freelancers and consultants —
 all in one shareable link.
 
-> **Going live?** Follow [DEPLOY.md](./DEPLOY.md): Supabase, Resend, Stripe
+> **Going live?** Follow [DEPLOY.md](./DEPLOY.md): Neon, Resend, Stripe
 > (subscription + Connect payouts) and cPanel, step by step.
 
 ## Pricing
@@ -16,7 +16,7 @@ freelancer's own Stripe Express account; ProposalKit takes no cut by default.
 
 - Next.js 15 (App Router, TypeScript, React 19)
 - Tailwind CSS + shadcn/ui
-- Supabase (Postgres + Auth + Storage)
+- Neon (Postgres), with Better Auth for sign-in (magic link + Google)
 - TipTap rich text editor
 - Resend for transactional email
 - Puppeteer for signed-PDF generation
@@ -32,8 +32,7 @@ freelancer's own Stripe Express account; ProposalKit takes no cut by default.
    npm install
    ```
 
-2. **Create a Supabase project** and run `supabase/schema.sql` in the SQL
-   editor. The proposal templates are built into the app
+2. **Create a Neon project** and run `db/schema.sql` in its SQL Editor. The proposal templates are built into the app
    (`lib/templates.ts`), so there's nothing to seed.
 
 3. **Copy the environment file** and fill in your keys:
@@ -100,7 +99,6 @@ app/
   layout.tsx            Root layout
   page.tsx               Landing / marketing page
   login/                 Magic link + Google OAuth sign-in
-  auth/callback/         Supabase OAuth callback handler
   (app)/                 Authenticated shell (Navbar + Sidebar)
     dashboard/            Proposal list + status dashboard
     editor/[id]/           TipTap proposal editor
@@ -108,6 +106,7 @@ app/
     settings/              Business name, payouts (Connect), plan and billing
   upgrade/                Redirects to Settings > billing
   api/
+    auth/[...all]/          Better Auth: magic link, Google, sessions
     proposals/             CRUD, duplicate, and Send to client (email)
     sign/                   Handles signature submit + status update
     pdf/                    Puppeteer: render proposal to PDF
@@ -119,7 +118,8 @@ components/
   ui/                     shadcn/ui primitives
   shared/                 ProposalCard, Editor, SignaturePad, StatusBadge, Navbar, Sidebar
 lib/
-  supabase/               Browser, server, and middleware Supabase clients
+  db/                     Postgres pool, query builder, per-request row security
+  auth.ts, auth-client.ts  Better Auth server config and browser client
   resend.ts                Proposal, signed-copy and owner alert emails
   templates.ts             Built-in proposal templates
   pdf.ts                    Puppeteer PDF renderer
@@ -128,9 +128,9 @@ lib/
   connect.ts                Syncs Connect account status
   rate-limit.ts, validate.ts  Public-route guards
 types/
-  index.ts                Shared TypeScript types + Supabase Database type
-supabase/
-  schema.sql               Tables, RLS policies, storage bucket (safe to re-run)
+  index.ts                Shared TypeScript types
+db/
+  schema.sql               Tables, sign-in tables, RLS policies, files (safe to re-run)
 ```
 
 ## Deploying

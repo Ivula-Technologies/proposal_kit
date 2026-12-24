@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Mail, Loader2 } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/client";
+import { authClient } from "@/lib/auth-client";
 import { safeNextPath } from "@/lib/validate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,26 +52,26 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const searchParams = useSearchParams();
+  const [error, setError] = useState<string | null>(
+    searchParams.get("error")
+      ? "That sign-in link has expired or was already used. Send a new one."
+      : null
+  );
   const next = safeNextPath(searchParams.get("next"));
 
   async function handleMagicLink(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOtp({
+    const { error } = await authClient.signIn.magicLink({
       email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-          next
-        )}`,
-      },
+      callbackURL: next,
+      errorCallbackURL: "/login?error=auth_failed",
     });
     setLoading(false);
     if (error) {
-      setError(error.message);
+      setError(error.message ?? "Couldn't send the link. Try again.");
       return;
     }
     setSent(true);
@@ -79,16 +79,12 @@ function LoginForm() {
 
   async function handleGoogle() {
     setError(null);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOAuth({
+    const { error } = await authClient.signIn.social({
       provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-          next
-        )}`,
-      },
+      callbackURL: next,
+      errorCallbackURL: "/login?error=auth_failed",
     });
-    if (error) setError(error.message);
+    if (error) setError(error.message ?? "Google sign-in isn't available right now.");
   }
 
   return (

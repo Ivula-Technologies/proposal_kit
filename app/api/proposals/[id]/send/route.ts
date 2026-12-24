@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { appUrl, loadEntitlement, UPGRADE_REQUIRED } from "@/lib/billing";
 import { isExpired } from "@/lib/followups";
 import { formatUsd } from "@/lib/format";

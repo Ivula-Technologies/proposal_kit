@@ -13,6 +13,18 @@ jobs:
     permissions:
       contents: read
 
+    # A throwaway Postgres for tests/db.test.ts (schema, row security,
+    # sign-in). The app's login is not a superuser, like Neon's.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -24,14 +36,20 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
+      - name: Create test database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -c "create role neondb_owner login createrole password 'test'"
+          psql -h localhost -U postgres -c "create database neon owner neondb_owner"
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://neondb_owner:test@localhost:5432/neon
 
       - name: Build
         env:
-          # Browser-visible values are baked in at build time. Set them as
-          # repository variables (Settings > Secrets and variables > Actions > Variables).
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+          # The only value baked in at build time. Everything else (database,
+          # sign-in, Stripe) is read on the server from the cPanel settings.
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://proposalkit.ivulatechnologies.com' }}
         run: npm run build
 
@@ -43,7 +61,7 @@ jobs:
           cp -a public cpanel-package/public
           cp .env.local.example cpanel-package/.env.example
           cp DEPLOY.md cpanel-package/DEPLOY.md
-          cp -a supabase cpanel-package/supabase
+          cp -a db cpanel-package/db
           test -f cpanel-package/server.js
           test -f cpanel-package/node_modules/@sparticuz/chromium/bin/chromium.br
 

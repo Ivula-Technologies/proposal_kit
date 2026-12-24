@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { appUrl } from "@/lib/billing";
 import { isExpired } from "@/lib/followups";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -48,8 +48,8 @@ export async function POST(
     return NextResponse.json({ error: "Enter a valid email" }, { status: 400 });
   }
 
-  const supabase = createServiceClient();
-  const { data: proposal } = await supabase
+  const db = createServiceClient();
+  const { data: proposal } = await db
     .from("proposals")
     .select("id, user_id, workspace_id, title, client_name, client_email, status, expires_on")
     .eq("id", params.id)
@@ -83,7 +83,7 @@ export async function POST(
           auto_remind: false,
         }
       : { auto_remind: false };
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await db
     .from("proposals")
     .update(updates)
     .eq("id", proposal.id)
@@ -97,7 +97,7 @@ export async function POST(
     return NextResponse.json({ error: "This proposal changed. Reload the page." }, { status: 409 });
   }
 
-  const contact = await proposalContact(supabase, proposal);
+  const contact = await proposalContact(db, proposal);
   if (contact) {
     try {
       await sendClientResponseToOwner({

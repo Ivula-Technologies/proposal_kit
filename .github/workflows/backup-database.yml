@@ -1,9 +1,10 @@
 name: Back up database
 
-# Weekly encrypted copy of the Supabase database, kept as a downloadable
-# workflow artifact for 90 days. Needs two repository secrets:
-#   SUPABASE_DB_URL     Supabase > Project Settings > Database > Connection string
-#                       (Session pooler, with your database password filled in)
+# Weekly encrypted copy of the Neon database (signature images included,
+# they live in the files table), kept as a downloadable workflow artifact
+# for 90 days. Needs two repository secrets:
+#   NEON_DATABASE_URL   Neon > Connect > connection string with "Connection
+#                       pooling" OFF (the direct one, without -pooler)
 #   BACKUP_PASSPHRASE   any long passphrase; keep a copy in your password manager
 # Restore steps are in SYSTEM-DESIGN.md.
 
@@ -22,11 +23,11 @@ jobs:
       - name: Check secrets
         id: check
         env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DB_URL: ${{ secrets.NEON_DATABASE_URL }}
           PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
-            echo "::notice::Add SUPABASE_DB_URL and BACKUP_PASSPHRASE secrets to turn on backups."
+            echo "::notice::Add NEON_DATABASE_URL and BACKUP_PASSPHRASE secrets to turn on backups."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -35,12 +36,12 @@ jobs:
       - name: Dump and encrypt
         if: steps.check.outputs.ready == 'true'
         env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DB_URL: ${{ secrets.NEON_DATABASE_URL }}
           PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
           stamp=$(date -u +%Y-%m-%d)
-          # pg_dump 17 reads Supabase's Postgres 15 and 17 databases.
+          # pg_dump 17 reads Neon's Postgres 15 to 17 databases.
           docker run --rm -e DB_URL postgres:17 \
             pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth \
             | gzip -9 > "proposalkit-$stamp.sql.gz"

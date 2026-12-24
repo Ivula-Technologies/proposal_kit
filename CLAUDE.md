@@ -8,7 +8,9 @@ and receive a deposit — all in one shareable link.
 ## Tech stack
 - Framework: Next.js 15 (App Router, TypeScript, React 19)
 - Styling: Tailwind CSS + shadcn/ui components
-- Database: Supabase (PostgreSQL + Auth + Storage)
+- Database: Neon Postgres via `pg` (lib/db: query builder, RLS per request as app_user); schema in db/schema.sql
+- Auth: Better Auth (lib/auth.ts), magic link via Resend + Google; tables auth_* in Neon
+- Files: signature PNGs in the `files` table (lib/db storage shim)
 - Email: Resend
 - Payments: Stripe Billing (ProposalKit subscription) + Stripe Connect Express (client deposits paid to the freelancer)
 - PDF generation: Puppeteer (@sparticuz/chromium) via a Next.js API route
@@ -28,7 +30,7 @@ and receive a deposit — all in one shareable link.
 - Keep the app to 4 screens: dashboard, editor, public view, settings (business, payouts, billing)
 
 ## MVP features (build these first, nothing else)
-1. Auth — Supabase magic link + Google OAuth
+1. Auth — Better Auth magic link + Google OAuth
 2. Proposal editor — TipTap block editor with template selection
 3. Public proposal view — shareable link, no login required
 4. E-signature — canvas draw + typed name, stored as base64
@@ -43,7 +45,7 @@ and receive a deposit — all in one shareable link.
 - AI proposal writer (Claude API) — paste a client brief, generate a full draft
 
 ## Folder structure to follow
-app/, components/ui/, components/shared/, lib/supabase/,
+app/, components/ui/, components/shared/, lib/db/,
 lib/resend/, types/, and public/
 
 ## Do not do

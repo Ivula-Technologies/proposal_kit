@@ -1,4 +1,4 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { cronHealth, lastCronRun } from "@/lib/ops";
 
 export const dynamic = "force-dynamic";
@@ -8,9 +8,8 @@ export const dynamic = "force-dynamic";
 // names (never the values) of what's missing.
 const REQUIRED = [
   "NEXT_PUBLIC_APP_URL",
-  "NEXT_PUBLIC_SUPABASE_URL",
-  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-  "SUPABASE_SERVICE_ROLE_KEY",
+  "DATABASE_URL",
+  "BETTER_AUTH_SECRET",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_CONNECT_WEBHOOK_SECRET",
@@ -28,15 +27,15 @@ export async function GET() {
   // "ok", "never" (no run recorded yet) or "stale" (none for over 26 hours,
   // so reminders and the error digest have stopped).
   let dailyCron = "unknown";
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  if (process.env.DATABASE_URL) {
     try {
-      const supabase = createServiceClient();
-      const { error } = await supabase
+      const db = createServiceClient();
+      const { error } = await db
         .from("profiles")
         .select("id", { head: true, count: "exact" })
         .limit(1);
       database = error ? "error" : "ok";
-      if (!error) dailyCron = cronHealth(await lastCronRun(supabase, "daily"));
+      if (!error) dailyCron = cronHealth(await lastCronRun(db, "daily"));
     } catch {
       database = "error";
     }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { loadEntitlement, UPGRADE_REQUIRED } from "@/lib/billing";
 import { builtInTemplate } from "@/lib/templates";
 import { isUuid } from "@/lib/validate";
@@ -8,10 +8,10 @@ import { reportError } from "@/lib/ops";
 import { activeWorkspace } from "@/lib/workspace";
 
 export async function GET() {
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -19,7 +19,7 @@ export async function GET() {
 
   const { workspaceId } = await activeWorkspace(createServiceClient(), user.id);
   // RLS also limits this to workspaces the person belongs to.
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("proposals")
     .select("*")
     .eq("workspace_id", workspaceId)
@@ -34,10 +34,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

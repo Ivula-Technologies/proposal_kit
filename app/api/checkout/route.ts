@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { getStripe, platformFeeFor } from "@/lib/stripe";
 import { appUrl } from "@/lib/billing";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -21,8 +21,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "proposalId is required" }, { status: 400 });
   }
 
-  const supabase = createServiceClient();
-  const { data: proposal } = await supabase
+  const db = createServiceClient();
+  const { data: proposal } = await db
     .from("proposals")
     .select("*")
     .eq("id", proposalId)
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Deposit already paid" }, { status: 400 });
   }
 
-  const { data: owner } = await supabase
+  const { data: owner } = await db
     .from("profiles")
     .select("stripe_account_id, charges_enabled, business_name")
     .eq("id", proposal.workspace_id)
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
     );
   }
 
-  await supabase
+  await db
     .from("proposals")
     .update({ deposit_checkout_session: session.id })
     .eq("id", proposal.id);

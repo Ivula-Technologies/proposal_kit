@@ -1,4 +1,4 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { appUrl } from "@/lib/billing";
 import { isCronRequest } from "@/lib/cron/auth";
 import { runTrialReminders } from "@/lib/cron/trial-reminders";

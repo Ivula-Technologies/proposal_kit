@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db/client";
 
 import type { Plan, Profile } from "@/types";
 
@@ -160,10 +160,10 @@ function startOfMonthUtc(now = new Date()) {
 }
 
 export async function countProposalsThisMonth(
-  supabase: SupabaseClient,
+  db: Db,
   workspaceId: string
 ) {
-  const { count } = await supabase
+  const { count } = await db
     .from("proposals")
     .select("id", { count: "exact", head: true })
     .eq("workspace_id", workspaceId)
@@ -177,15 +177,15 @@ export async function countProposalsThisMonth(
  * Pass the service client: teammates can't read the owner's profile.
  */
 export async function loadEntitlement(
-  supabase: SupabaseClient,
+  db: Db,
   workspaceId: string
 ): Promise<{ profile: Profile | null; entitlement: Entitlement }> {
-  const { data: profile } = await supabase
+  const { data: profile } = await db
     .from("profiles")
     .select("*")
     .eq("id", workspaceId)
     .maybeSingle<Profile>();
-  const count = await countProposalsThisMonth(supabase, workspaceId);
+  const count = await countProposalsThisMonth(db, workspaceId);
   return { profile, entitlement: computeEntitlement(profile, count) };
 }
 

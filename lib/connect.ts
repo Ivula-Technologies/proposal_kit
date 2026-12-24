@@ -1,12 +1,12 @@
 import type Stripe from "stripe";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db/client";
 
 /** Copy a connected account's readiness flags onto the owner's profile. */
 export async function syncConnectedAccount(
-  supabase: SupabaseClient,
+  db: Db,
   account: Stripe.Account
 ) {
-  const { error } = await supabase
+  const { error } = await db
     .from("profiles")
     .update({
       charges_enabled: !!account.charges_enabled,

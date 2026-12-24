@@ -6,7 +6,6 @@ import { format } from "date-fns";
 import { CheckCircle2, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,18 +64,12 @@ export function SettingsClient({
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
     setSavingProfile(true);
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const { error } = await supabase
-      .from("profiles")
-      .update(
-        isOwner
-          ? { full_name: fullName.trim() || null, business_name: businessName.trim() || null }
-          : { full_name: fullName.trim() || null }
-      )
-      .eq("id", user!.id);
+    const res = await fetch("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ full_name: fullName, business_name: businessName }),
+    }).catch(() => null);
+    const error = !res || !res.ok;
     setSavingProfile(false);
     if (error) toast.error("Couldn't save");
     else toast.success("Saved");
