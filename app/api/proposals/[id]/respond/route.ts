@@ -7,6 +7,7 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { sendClientResponseToOwner } from "@/lib/resend";
 import { isEmail, isUuid } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { proposalContact } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -50,7 +51,7 @@ export async function POST(
   const supabase = createServiceClient();
   const { data: proposal } = await supabase
     .from("proposals")
-    .select("id, user_id, title, client_name, client_email, status, expires_on")
+    .select("id, user_id, workspace_id, title, client_name, client_email, status, expires_on")
     .eq("id", params.id)
     .maybeSingle();
   if (!proposal) {
@@ -96,15 +97,11 @@ export async function POST(
     return NextResponse.json({ error: "This proposal changed. Reload the page." }, { status: 409 });
   }
 
-  const { data: owner } = await supabase
-    .from("profiles")
-    .select("email")
-    .eq("id", proposal.user_id)
-    .maybeSingle();
-  if (owner?.email) {
+  const contact = await proposalContact(supabase, proposal);
+  if (contact) {
     try {
       await sendClientResponseToOwner({
-        to: owner.email,
+        to: contact,
         action,
         proposalTitle: proposal.title,
         clientLabel: name || proposal.client_name || "Your client",

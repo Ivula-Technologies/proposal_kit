@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { LogOut, User } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
@@ -13,8 +15,35 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
-export function Navbar({ email }: { email: string | null }) {
+export function Navbar({
+  email,
+  workspaces = [],
+  activeWorkspaceId,
+}: {
+  email: string | null;
+  // Only passed when the person belongs to more than one workspace.
+  workspaces?: { id: string; name: string }[];
+  activeWorkspaceId?: string;
+}) {
   const router = useRouter();
+  const [switching, setSwitching] = useState(false);
+
+  async function switchWorkspace(workspaceId: string) {
+    setSwitching(true);
+    const res = await fetch("/api/team/switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspaceId }),
+    });
+    setSwitching(false);
+    if (!res.ok) {
+      toast.error("Couldn't switch. Reload and try again.");
+      return;
+    }
+    // Back to the list: an open proposal belongs to the old workspace.
+    router.push("/dashboard");
+    router.refresh();
+  }
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -27,8 +56,25 @@ export function Navbar({ email }: { email: string | null }) {
 
   return (
     <header className="flex h-16 shrink-0 items-center justify-between border-b border-neutral-border bg-white px-4 md:px-6">
-      <div className="text-lg font-bold text-brand-navy">
-        Proposal<span className="text-brand-cyan">Kit</span>
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="shrink-0 text-lg font-bold text-brand-navy">
+          Proposal<span className="text-brand-cyan">Kit</span>
+        </div>
+        {workspaces.length > 1 && (
+          <select
+            aria-label="Workspace"
+            value={activeWorkspaceId}
+            disabled={switching}
+            onChange={(e) => switchWorkspace(e.target.value)}
+            className="min-w-0 max-w-[11rem] truncate rounded-md border border-neutral-border bg-white px-2 py-1 text-sm text-brand-navy sm:max-w-xs"
+          >
+            {workspaces.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       <DropdownMenu>

@@ -43,11 +43,19 @@ export function SettingsClient({
   entitlement,
   plans,
   notice,
+  isOwner,
+  teamName,
+  team,
 }: {
   profile: SettingsProfile;
   entitlement: Entitlement;
   plans: { tier: PricingTier; available: boolean }[];
   notice: string | null;
+  // False while working in someone else's team: its owner handles the
+  // business name, payouts and plan.
+  isOwner: boolean;
+  teamName: string;
+  team: React.ReactNode;
 }) {
   const [fullName, setFullName] = useState(profile.full_name);
   const [businessName, setBusinessName] = useState(profile.business_name);
@@ -63,10 +71,11 @@ export function SettingsClient({
     } = await supabase.auth.getUser();
     const { error } = await supabase
       .from("profiles")
-      .update({
-        full_name: fullName.trim() || null,
-        business_name: businessName.trim() || null,
-      })
+      .update(
+        isOwner
+          ? { full_name: fullName.trim() || null, business_name: businessName.trim() || null }
+          : { full_name: fullName.trim() || null }
+      )
       .eq("id", user!.id);
     setSavingProfile(false);
     if (error) toast.error("Couldn't save");
@@ -123,7 +132,7 @@ export function SettingsClient({
 
       <Card id="business">
         <CardHeader>
-          <CardTitle className="text-lg">Your business</CardTitle>
+          <CardTitle className="text-lg">{isOwner ? "Your business" : "You"}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={saveProfile} className="grid gap-4 sm:grid-cols-2">
@@ -136,6 +145,7 @@ export function SettingsClient({
                 onChange={(e) => setFullName(e.target.value)}
               />
             </div>
+            {isOwner ? (
             <div className="space-y-2">
               <Label htmlFor="businessName">Business name</Label>
               <Input
@@ -146,8 +156,14 @@ export function SettingsClient({
                 onChange={(e) => setBusinessName(e.target.value)}
               />
             </div>
+            ) : (
+              <p className="text-sm text-neutral-muted sm:self-end">
+                You&apos;re working in {teamName}. Its owner manages the business
+                name, payouts and plan.
+              </p>
+            )}
             <p className="text-sm text-neutral-muted sm:col-span-2">
-              Signed copies are sent to {profile.email}.
+              Signed copies of proposals you write are sent to {profile.email}.
             </p>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={savingProfile}>
@@ -159,6 +175,10 @@ export function SettingsClient({
         </CardContent>
       </Card>
 
+      {team}
+
+      {isOwner && (
+      <>
       <Card id="payouts">
         <CardHeader>
           <CardTitle className="text-lg">Deposits and payouts</CardTitle>
@@ -270,6 +290,8 @@ export function SettingsClient({
           </p>
         </CardContent>
       </Card>
+      </>
+      )}
 
       <p className="text-center text-sm text-neutral-muted">
         <a href="/privacy" className="hover:underline">

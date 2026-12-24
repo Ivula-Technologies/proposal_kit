@@ -24,7 +24,7 @@ and receive a deposit — all in one shareable link.
 ## Key constraints
 - Mobile-first, fully responsive
 - Public proposal view (/p/[id]) requires NO login for the client
-- All data is scoped by user_id (RLS enforced on every table)
+- Multi-tenant: all data is scoped by workspace_id (the workspace owner's profile id), with RLS on every table via is_workspace_member(). user_id on a proposal is only who wrote it. Billing and payouts stay on the owner's profile.
 - Keep the app to 4 screens: dashboard, editor, public view, settings (business, payouts, billing)
 
 ## MVP features (build these first, nothing else)

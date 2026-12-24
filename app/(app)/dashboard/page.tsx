@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { activeWorkspace } from "@/lib/workspace";
 import { parseDashboardFilter } from "@/lib/dashboard-filter";
 import { DashboardClient } from "./DashboardClient";
 
@@ -11,16 +12,21 @@ export default async function DashboardPage(props: {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const service = createServiceClient();
+  const { workspaceId, role } = await activeWorkspace(service, user!.id);
+
   const [{ data: proposals }, { data: profile }] = await Promise.all([
+    // RLS also limits this to the person's own workspaces.
     supabase
       .from("proposals")
       .select("*")
-      .eq("user_id", user!.id)
+      .eq("workspace_id", workspaceId)
       .order("created_at", { ascending: false }),
-    supabase
+    // The workspace owner's details (teammates can't read them directly).
+    service
       .from("profiles")
       .select("business_name, charges_enabled")
-      .eq("id", user!.id)
+      .eq("id", workspaceId)
       .maybeSingle(),
   ]);
 
@@ -28,8 +34,10 @@ export default async function DashboardPage(props: {
     <DashboardClient
       initialProposals={proposals ?? []}
       initialFilter={initialFilter}
-      hasBusinessName={!!profile?.business_name}
-      payoutsReady={!!profile?.charges_enabled}
+      // Business name and payouts are the owner's to set up, so they don't
+      // sit on a teammate's checklist.
+      hasBusinessName={!!profile?.business_name || role !== "owner"}
+      payoutsReady={!!profile?.charges_enabled || role !== "owner"}
     />
   );
 }

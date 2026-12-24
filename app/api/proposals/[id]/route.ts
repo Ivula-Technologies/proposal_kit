@@ -11,6 +11,7 @@ import {
   MIN_DEPOSIT_CENTS,
 } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { memberWorkspaceIds } from "@/lib/workspace";
 
 type Updates = Record<string, unknown>;
 
@@ -114,9 +115,9 @@ export async function PATCH(
   const service = createServiceClient();
   const { data: existing } = await service
     .from("proposals")
-    .select("id, status, content, deposit_percent")
+    .select("id, workspace_id, status, content, deposit_percent")
     .eq("id", params.id)
-    .eq("user_id", user.id)
+    .in("workspace_id", await memberWorkspaceIds(service, user.id))
     .maybeSingle();
 
   if (!existing) {
@@ -129,7 +130,7 @@ export async function PATCH(
     );
   }
 
-  const { profile, entitlement } = await loadEntitlement(service, user.id);
+  const { profile, entitlement } = await loadEntitlement(service, existing.workspace_id);
   if (!entitlement.canEdit) {
     return NextResponse.json(
       { error: "Your free trial has ended", code: UPGRADE_REQUIRED },
@@ -168,7 +169,7 @@ export async function PATCH(
     .from("proposals")
     .update(updates)
     .eq("id", params.id)
-    .eq("user_id", user.id)
+    .eq("workspace_id", existing.workspace_id)
     .neq("status", "signed")
     .select("*")
     .maybeSingle();
@@ -205,12 +206,12 @@ export async function DELETE(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // Signed proposals are the record of an agreement, so they stay.
+  // Signed proposals are the record of an agreement, so they stay. RLS
+  // limits the delete to workspaces the person belongs to.
   const { data, error } = await supabase
     .from("proposals")
     .delete()
     .eq("id", params.id)
-    .eq("user_id", user.id)
     .neq("status", "signed")
     .select("id");
 

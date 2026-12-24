@@ -5,6 +5,7 @@ import { loadEntitlement, UPGRADE_REQUIRED } from "@/lib/billing";
 import { builtInTemplate } from "@/lib/templates";
 import { isUuid } from "@/lib/validate";
 import { reportError } from "@/lib/ops";
+import { activeWorkspace } from "@/lib/workspace";
 
 export async function GET() {
   const supabase = await createClient();
@@ -16,10 +17,12 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const { workspaceId } = await activeWorkspace(createServiceClient(), user.id);
+  // RLS also limits this to workspaces the person belongs to.
   const { data, error } = await supabase
     .from("proposals")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -41,7 +44,8 @@ export async function POST(request: Request) {
   }
 
   const service = createServiceClient();
-  const { entitlement } = await loadEntitlement(service, user.id);
+  const { workspaceId } = await activeWorkspace(service, user.id);
+  const { entitlement } = await loadEntitlement(service, workspaceId);
   if (!entitlement.canCreate) {
     return NextResponse.json(
       {
@@ -72,12 +76,12 @@ export async function POST(request: Request) {
   }
 
   if (isUuid(body.duplicateOf)) {
-    // Start a new proposal from one of your own, for the next client.
+    // Start a new proposal from one in this workspace, for the next client.
     const { data: source } = await service
       .from("proposals")
       .select("title, content, deposit_amount, deposit_percent")
       .eq("id", body.duplicateOf)
-      .eq("user_id", user.id)
+      .eq("workspace_id", workspaceId)
       .maybeSingle();
     if (!source) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -91,6 +95,7 @@ export async function POST(request: Request) {
   const { data, error } = await service
     .from("proposals")
     .insert({
+      workspace_id: workspaceId,
       user_id: user.id,
       title,
       content,

@@ -8,6 +8,7 @@ import { sendOwnerNotice } from "@/lib/resend";
 import { formatUsd } from "@/lib/format";
 import { syncConnectedAccount } from "@/lib/connect";
 import { reportError } from "@/lib/ops";
+import { proposalContact } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 
@@ -70,20 +71,17 @@ async function notifyDepositPaid(proposal: {
   id: string;
   title: string;
   client_name: string | null;
-  user_id: string;
+  user_id: string | null;
+  workspace_id: string;
   deposit_amount: number | null;
 }) {
   try {
-    const { data: owner } = await createServiceClient()
-      .from("profiles")
-      .select("email")
-      .eq("id", proposal.user_id)
-      .maybeSingle();
-    if (!owner?.email) return;
+    const contact = await proposalContact(createServiceClient(), proposal);
+    if (!contact) return;
     const amount = formatUsd(proposal.deposit_amount ?? 0);
     const who = proposal.client_name || "Your client";
     await sendOwnerNotice({
-      to: owner.email,
+      to: contact,
       subject: `${who} paid the ${amount} deposit`,
       title: "Deposit received",
       lines: [
@@ -148,7 +146,7 @@ async function handle(event: Stripe.Event) {
             })
             .eq("id", proposalId)
             .eq("deposit_paid", false)
-            .select("id, title, client_name, user_id, deposit_amount");
+            .select("id, title, client_name, user_id, workspace_id, deposit_amount");
           if (error) throw new Error(`deposit update failed: ${error.message}`);
           // Only the event that flipped it notifies, so retries don't repeat it.
           if (paid?.[0]) await notifyDepositPaid(paid[0]);
