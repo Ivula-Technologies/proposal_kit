@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { getStripe } from "@/lib/stripe";
 import { appUrl, isPlan, PLANS } from "@/lib/billing";
 
@@ -28,8 +28,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabase = createServiceClient();
-  const { data: profile } = await supabase
+  const db = createServiceClient();
+  const { data: profile } = await db
     .from("profiles")
     .select("email, stripe_customer_id, subscription_status, trial_ends_at")
     .eq("id", user.id)
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       { idempotencyKey: `customer-${user.id}` }
     );
     customerId = customer.id;
-    await supabase
+    await db
       .from("profiles")
       .update({ stripe_customer_id: customerId })
       .eq("id", user.id);

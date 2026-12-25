@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { appUrl } from "@/lib/billing";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { sendOwnerNotice } from "@/lib/resend";
@@ -27,8 +27,8 @@ export async function POST(
     return NextResponse.json({ ok: true });
   }
 
-  const supabase = createServiceClient();
-  const { data: proposal } = await supabase
+  const db = createServiceClient();
+  const { data: proposal } = await db
     .from("proposals")
     .select("id, user_id, workspace_id, title, client_name, status, viewed_at")
     .eq("id", params.id)
@@ -39,14 +39,14 @@ export async function POST(
   const {
     data: { user },
   } = await (await createClient()).auth.getUser();
-  if (user && (await roleIn(supabase, user.id, proposal.workspace_id))) {
+  if (user && (await roleIn(db, user.id, proposal.workspace_id))) {
     return NextResponse.json({ ok: true });
   }
 
   // A signed or declined proposal is never downgraded.
   const nextStatus =
     proposal.status === "signed" || proposal.status === "declined" ? proposal.status : "viewed";
-  const { data: claimed } = await supabase
+  const { data: claimed } = await db
     .from("proposals")
     .update({ viewed_at: new Date().toISOString(), status: nextStatus })
     .eq("id", proposal.id)
@@ -55,7 +55,7 @@ export async function POST(
     .select("id");
 
   if (claimed?.length && nextStatus === "viewed") {
-    const contact = await proposalContact(supabase, proposal);
+    const contact = await proposalContact(db, proposal);
     if (contact) {
       const who = proposal.client_name || "Your client";
       try {

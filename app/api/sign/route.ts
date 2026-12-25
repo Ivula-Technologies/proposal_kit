@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { renderProposalToPdf } from "@/lib/pdf";
 import { sendSignedProposalEmail } from "@/lib/resend";
 import { appUrl, loadEntitlement } from "@/lib/billing";
@@ -69,9 +69,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid signature image" }, { status: 400 });
   }
 
-  const supabase = createServiceClient();
+  const db = createServiceClient();
 
-  const { data: current } = await supabase
+  const { data: current } = await db
     .from("proposals")
     .select("expires_on, status, content, deposit_percent, deposit_amount")
     .eq("id", proposalId)
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
   // Claim the proposal atomically so it can only be signed once, even if
   // the client double-clicks or two people open the link.
   const signedAt = new Date().toISOString();
-  const { data: proposal } = await supabase
+  const { data: proposal } = await db
     .from("proposals")
     .update({ status: "signed", signed_at: signedAt, ...pricingUpdate })
     .eq("id", proposalId)
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (!proposal) {
-    const { data: existing } = await supabase
+    const { data: existing } = await db
       .from("proposals")
       .select("id")
       .eq("id", proposalId)
@@ -141,13 +141,13 @@ export async function POST(request: Request) {
   const signatureId = randomUUID();
   const storagePath = `${proposalId}/${signatureId}.png`;
 
-  const { error: uploadError } = await supabase.storage
+  const { error: uploadError } = await db.storage
     .from("signatures")
     .upload(storagePath, imageBuffer, { contentType: "image/png" });
 
   const { data: signature, error: signatureError } = uploadError
     ? { data: null, error: uploadError }
-    : await supabase
+    : await db
         .from("signatures")
         .insert({
           id: signatureId,
@@ -163,7 +163,7 @@ export async function POST(request: Request) {
 
   if (signatureError || !signature) {
     // Release the claim so the client can retry.
-    await supabase
+    await db
       .from("proposals")
       .update({
         status: proposal.viewed_at ? "viewed" : "sent",
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
       })
       .eq("id", proposalId);
     if (!uploadError) {
-      await supabase.storage.from("signatures").remove([storagePath]);
+      await db.storage.from("signatures").remove([storagePath]);
     }
     return NextResponse.json(
       { error: "Couldn't record your signature. Please try again." },
@@ -193,8 +193,8 @@ export async function POST(request: Request) {
     // Branding and payouts come from the workspace owner; the freelancer's
     // copy goes to the teammate who wrote the proposal.
     const [{ profile, entitlement }, contact] = await Promise.all([
-      loadEntitlement(supabase, proposal.workspace_id),
-      proposalContact(supabase, proposal),
+      loadEntitlement(db, proposal.workspace_id),
+      proposalContact(db, proposal),
     ]);
     const branding = {
       businessName: profile?.business_name ?? null,

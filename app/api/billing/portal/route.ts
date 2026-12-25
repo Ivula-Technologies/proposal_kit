@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { getStripe } from "@/lib/stripe";
 import { appUrl } from "@/lib/billing";
 

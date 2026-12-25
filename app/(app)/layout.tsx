@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { activeWorkspace, describeWorkspaces } from "@/lib/workspace";
 import { loadEntitlement } from "@/lib/billing";
 import { Navbar } from "@/components/shared/Navbar";
@@ -13,10 +13,10 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (!user) redirect("/login");
 

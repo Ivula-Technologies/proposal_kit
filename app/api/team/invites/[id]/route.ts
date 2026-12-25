@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { activeWorkspace, canManageTeam } from "@/lib/workspace";
 import { isUuid } from "@/lib/validate";
 

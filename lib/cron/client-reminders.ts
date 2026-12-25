@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db/client";
 
 import { loadEntitlement, type Entitlement } from "@/lib/billing";
 import { formatDay, REMINDER_DAYS, reminderDue } from "@/lib/followups";
@@ -11,11 +11,11 @@ const DAY = 86_400_000;
 // on day 3 and day 7 after the last send, from the freelancer's name. Each
 // reminder is claimed by bumping reminders_sent first, so overlapping runs
 // can't send it twice; a failed send gives the claim back for tomorrow.
-export async function runClientReminders(supabase: SupabaseClient, baseUrl: string, now = new Date()) {
+export async function runClientReminders(db: Db, baseUrl: string, now = new Date()) {
   let sent = 0;
   const errors: string[] = [];
 
-  const { data: due, error } = await supabase
+  const { data: due, error } = await db
     .from("proposals")
     .select("id, user_id, workspace_id, title, client_name, client_email, status, viewed_at, sent_at, auto_remind, reminders_sent, expires_on")
     .eq("auto_remind", true)
@@ -34,14 +34,14 @@ export async function runClientReminders(supabase: SupabaseClient, baseUrl: stri
 
     let owner = owners.get(proposal.workspace_id);
     if (!owner) {
-      owner = await loadEntitlement(supabase, proposal.workspace_id);
+      owner = await loadEntitlement(db, proposal.workspace_id);
       owners.set(proposal.workspace_id, owner);
     }
     // Follow-ups are part of the paid product; a lapsed account stops them.
     if (!owner.entitlement.canEdit) continue;
 
     const done = proposal.reminders_sent ?? 0;
-    const { data: claimed } = await supabase
+    const { data: claimed } = await db
       .from("proposals")
       .update({ reminders_sent: done + 1 })
       .eq("id", proposal.id)
@@ -66,7 +66,7 @@ export async function runClientReminders(supabase: SupabaseClient, baseUrl: stri
       if (!result) throw new Error("email not configured");
       sent++;
     } catch (err) {
-      await supabase
+      await db
         .from("proposals")
         .update({ reminders_sent: done })
         .eq("id", proposal.id)

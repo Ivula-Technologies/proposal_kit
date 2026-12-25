@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { loadEntitlement } from "@/lib/billing";
 import { contentVersion } from "@/lib/content-version";
 import { formatDay, isExpired } from "@/lib/followups";
@@ -32,9 +32,9 @@ export default async function PublicProposalPage(props: {
 }) {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   if (!isUuid(params.id)) notFound();
-  const supabase = createServiceClient();
+  const db = createServiceClient();
 
-  const { data: proposal } = await supabase
+  const { data: proposal } = await db
     .from("proposals")
     .select("*")
     .eq("id", params.id)
@@ -43,7 +43,7 @@ export default async function PublicProposalPage(props: {
   if (!proposal) notFound();
 
   const { profile, entitlement } = await loadEntitlement(
-    supabase,
+    db,
     proposal.workspace_id
   );
 
@@ -53,7 +53,7 @@ export default async function PublicProposalPage(props: {
     data: { user },
   } = await (await createClient()).auth.getUser();
   // The sender and their teammates see it as a preview.
-  const isOwner = !!user && !!(await roleIn(supabase, user.id, proposal.workspace_id));
+  const isOwner = !!user && !!(await roleIn(db, user.id, proposal.workspace_id));
 
   return (
     <PublicProposalClient

@@ -324,3 +324,25 @@ export async function sendClientResponseToOwner({
   if (error) throw new Error(error.message);
   return data;
 }
+
+/** The sign-in link. Throws when email isn't set up, so the login page says so. */
+export async function sendMagicLinkEmail({ to, url }: { to: string; url: string }) {
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (!process.env.RESEND_API_KEY || !from) {
+    throw new Error("Email sign-in isn't set up yet (RESEND_API_KEY and RESEND_FROM_EMAIL).");
+  }
+  const { error } = await getResend().emails.send({
+    from,
+    to,
+    subject: "Your ProposalKit sign-in link",
+    html: emailShell(
+      "ProposalKit",
+      "Sign in to ProposalKit",
+      paragraph("Click the button to sign in. The link works once and expires in 15 minutes.") +
+        button(url, "Sign in") +
+        paragraph("If you didn't ask for this, you can ignore this email.")
+    ),
+    text: `Sign in to ProposalKit: ${url}\n\nThe link works once and expires in 15 minutes. If you didn't ask for this, ignore this email.`,
+  });
+  if (error) throw new Error(error.message);
+}

@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { TemplateCategory } from "@/types";
 
 // Built-in starter proposals. They ship with the app so a new account has
-// real templates on day one, whether or not supabase/seed.sql was run.
+// real templates on day one, whether or not a seed file was run.
 // The proposal title is shown above the content on the client's page, so
 // templates start at the first section rather than repeating it.
 

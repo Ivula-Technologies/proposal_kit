@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db/client";
 
 import { PLANS } from "@/lib/billing";
 import { sendPlainEmail } from "@/lib/resend";
@@ -9,7 +9,7 @@ import { sendPlainEmail } from "@/lib/resend";
 const DAY = 86_400_000;
 const LIVE = new Set(["active", "trialing", "past_due"]);
 
-export async function runTrialReminders(supabase: SupabaseClient, baseUrl: string) {
+export async function runTrialReminders(db: Db, baseUrl: string) {
   const now = Date.now();
   const windows = [
     { kind: "three_days" as const, from: now + 2 * DAY, to: now + 3 * DAY },
@@ -21,7 +21,7 @@ export async function runTrialReminders(supabase: SupabaseClient, baseUrl: strin
   const errors: string[] = [];
 
   for (const w of windows) {
-    const { data: profiles, error } = await supabase
+    const { data: profiles, error } = await db
       .from("profiles")
       .select("id, email, full_name, subscription_status")
       .gt("trial_ends_at", new Date(w.from).toISOString())
@@ -34,11 +34,11 @@ export async function runTrialReminders(supabase: SupabaseClient, baseUrl: strin
     for (const profile of profiles ?? []) {
       if (!profile.email) continue;
       if (profile.subscription_status && LIVE.has(profile.subscription_status)) continue;
-      const { count: total } = await supabase
+      const { count: total } = await db
         .from("proposals")
         .select("id", { count: "exact", head: true })
         .eq("workspace_id", profile.id);
-      const { count: signed } = await supabase
+      const { count: signed } = await db
         .from("proposals")
         .select("id", { count: "exact", head: true })
         .eq("workspace_id", profile.id)
@@ -47,7 +47,7 @@ export async function runTrialReminders(supabase: SupabaseClient, baseUrl: strin
       // Someone who only joined another team and never used their own
       // workspace didn't choose a trial, so they don't get trial emails.
       if (!total) {
-        const { count: teams } = await supabase
+        const { count: teams } = await db
           .from("workspace_members")
           .select("workspace_id", { count: "exact", head: true })
           .eq("user_id", profile.id)

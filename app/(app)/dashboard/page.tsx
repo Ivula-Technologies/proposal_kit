@@ -1,4 +1,4 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { activeWorkspace } from "@/lib/workspace";
 import { parseDashboardFilter } from "@/lib/dashboard-filter";
 import { DashboardClient } from "./DashboardClient";
@@ -7,17 +7,17 @@ export default async function DashboardPage(props: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const initialFilter = parseDashboardFilter(await props.searchParams);
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   const service = createServiceClient();
   const { workspaceId, role } = await activeWorkspace(service, user!.id);
 
   const [{ data: proposals }, { data: profile }] = await Promise.all([
     // RLS also limits this to the person's own workspaces.
-    supabase
+    db
       .from("proposals")
       .select("*")
       .eq("workspace_id", workspaceId)

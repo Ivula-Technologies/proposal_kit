@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { getStripe } from "@/lib/stripe";
 import { appUrl, planFromPriceId } from "@/lib/billing";
 import { sendOwnerNotice } from "@/lib/resend";
@@ -39,7 +39,7 @@ async function syncSubscription(
 ) {
   // Events can arrive out of order, so always read the current state.
   const subscription = await getStripe().subscriptions.retrieve(incoming.id);
-  const supabase = createServiceClient();
+  const db = createServiceClient();
   const priceId = subscription.items.data[0]?.price?.id;
   const plan = planFromPriceId(priceId);
   const ended = subscription.status === "canceled" || subscription.status === "incomplete_expired";
@@ -59,11 +59,11 @@ async function syncSubscription(
   const userId = subscription.metadata?.user_id || fallbackUserId;
 
   const { error } = userId
-    ? await supabase
+    ? await db
         .from("profiles")
         .update({ ...fields, stripe_customer_id: customerId })
         .eq("id", userId)
-    : await supabase.from("profiles").update(fields).eq("stripe_customer_id", customerId);
+    : await db.from("profiles").update(fields).eq("stripe_customer_id", customerId);
   if (error) throw new Error(`profile sync failed: ${error.message}`);
 }
 
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
 }
 
 async function handle(event: Stripe.Event) {
-  const supabase = createServiceClient();
+  const db = createServiceClient();
 
   switch (event.type) {
     case "checkout.session.completed":
@@ -137,7 +137,7 @@ async function handle(event: Stripe.Event) {
       if (session.mode === "payment") {
         const proposalId = session.metadata?.proposal_id;
         if (proposalId && session.payment_status === "paid") {
-          const { data: paid, error } = await supabase
+          const { data: paid, error } = await db
             .from("proposals")
             .update({
               deposit_paid: true,
@@ -183,7 +183,7 @@ async function handle(event: Stripe.Event) {
     }
 
     case "account.updated":
-      await syncConnectedAccount(supabase, event.data.object as Stripe.Account);
+      await syncConnectedAccount(db, event.data.object as Stripe.Account);
       break;
   }
 }

@@ -1,4 +1,4 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { loadEntitlement, PLANS } from "@/lib/billing";
 import { getStripe } from "@/lib/stripe";
 import { syncConnectedAccount } from "@/lib/connect";

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { getStripe } from "@/lib/stripe";
 import { appUrl } from "@/lib/billing";
 
@@ -18,8 +18,8 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${base}/login?next=/settings`, 303);
   }
 
-  const supabase = createServiceClient();
-  const { data: profile } = await supabase
+  const db = createServiceClient();
+  const { data: profile } = await db
     .from("profiles")
     .select("stripe_account_id, email, business_name")
     .eq("id", user.id)
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
       { idempotencyKey: `connect-account-${user.id}` }
     );
     accountId = account.id;
-    await supabase
+    await db
       .from("profiles")
       .update({ stripe_account_id: accountId })
       .eq("id", user.id);

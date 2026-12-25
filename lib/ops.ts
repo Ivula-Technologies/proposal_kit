@@ -1,6 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db/client";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 
 // Small, self-hosted operations helpers. Errors land in the app_events table
 // (no extra service to sign up for), the daily cron emails a digest of them,
@@ -32,7 +32,7 @@ export async function reportError(source: string, err: unknown, context?: string
     windowCount = 0;
   }
   if (++windowCount > MAX_PER_MINUTE) return;
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  if (!process.env.DATABASE_URL) return;
 
   const { message, detail } = describe(err);
   try {
@@ -49,14 +49,17 @@ export async function reportError(source: string, err: unknown, context?: string
   }
 }
 
-export async function markCronRun(supabase: SupabaseClient, name: string) {
-  await supabase
+export async function markCronRun(db: Db, name: string) {
+  await db
     .from("app_status")
-    .upsert({ key: `cron:${name}`, value: new Date().toISOString(), updated_at: new Date().toISOString() });
+    .upsert(
+      { key: `cron:${name}`, value: new Date().toISOString(), updated_at: new Date().toISOString() },
+      { onConflict: "key" }
+    );
 }
 
-export async function lastCronRun(supabase: SupabaseClient, name: string) {
-  const { data } = await supabase
+export async function lastCronRun(db: Db, name: string) {
+  const { data } = await db
     .from("app_status")
     .select("value")
     .eq("key", `cron:${name}`)
@@ -88,7 +91,7 @@ export function summarizeErrors(rows: { source: string; message: string }[]): Er
 }
 
 /** Deletes recorded events older than 30 days so the table stays small. */
-export async function pruneEvents(supabase: SupabaseClient, now = new Date()) {
+export async function pruneEvents(db: Db, now = new Date()) {
   const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString();
-  await supabase.from("app_events").delete().lt("created_at", cutoff);
+  await db.from("app_events").delete().lt("created_at", cutoff);
 }

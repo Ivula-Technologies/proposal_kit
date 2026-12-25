@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "@/lib/db/client";
 
 // Workspaces are the tenants. A workspace's id is its owner's profile id,
 // so plan, trial, billing and payouts live on the owner's profile and an
 // account with no teammates is simply a one-person workspace.
 // Every query for tenant data filters on workspace_id, and the database
-// enforces the same rule with RLS (supabase/schema.sql).
+// enforces the same rule with RLS (db/schema.sql).
 
 export type WorkspaceRole = "owner" | "admin" | "member";
 
@@ -38,7 +38,7 @@ export function canManageTeam(role: WorkspaceRole) {
  * workspace is always included, even before its owner row exists.
  */
 export async function listMemberships(
-  service: SupabaseClient,
+  service: Db,
   userId: string
 ): Promise<Membership[]> {
   const { data } = await service
@@ -71,7 +71,7 @@ export function pickWorkspace(
   return team ?? memberships.find((m) => m.workspaceId === userId) ?? { workspaceId: userId, role: "owner" };
 }
 
-export async function activeWorkspace(service: SupabaseClient, userId: string) {
+export async function activeWorkspace(service: Db, userId: string) {
   const memberships = await listMemberships(service, userId);
   const chosen = (await cookies()).get(WORKSPACE_COOKIE)?.value;
   return { ...pickWorkspace(memberships, chosen, userId), memberships };
@@ -79,7 +79,7 @@ export async function activeWorkspace(service: SupabaseClient, userId: string) {
 
 /** The person's role in one workspace, or null when they don't belong to it. */
 export async function roleIn(
-  service: SupabaseClient,
+  service: Db,
   userId: string,
   workspaceId: string | null | undefined
 ): Promise<WorkspaceRole | null> {
@@ -89,7 +89,7 @@ export async function roleIn(
 }
 
 /** Workspace ids the person can read and change proposals in. */
-export async function memberWorkspaceIds(service: SupabaseClient, userId: string) {
+export async function memberWorkspaceIds(service: Db, userId: string) {
   return (await listMemberships(service, userId)).map((m) => m.workspaceId);
 }
 
@@ -101,7 +101,7 @@ export function workspaceName(
 
 /** Names for the switcher, from each owner's business name. */
 export async function describeWorkspaces(
-  service: SupabaseClient,
+  service: Db,
   memberships: Membership[],
   userId: string
 ): Promise<WorkspaceSummary[]> {
@@ -123,7 +123,7 @@ export async function describeWorkspaces(
  * who wrote it while they're still in the workspace, otherwise the owner.
  */
 export async function proposalContact(
-  service: SupabaseClient,
+  service: Db,
   proposal: { user_id: string | null; workspace_id: string }
 ): Promise<string | null> {
   let userId = proposal.workspace_id;
@@ -179,7 +179,7 @@ export interface TeamMember {
 }
 
 /** Everyone in a workspace, owner first. */
-export async function listTeam(service: SupabaseClient, workspaceId: string): Promise<TeamMember[]> {
+export async function listTeam(service: Db, workspaceId: string): Promise<TeamMember[]> {
   const { data: rows } = await service
     .from("workspace_members")
     .select("user_id, role, created_at")

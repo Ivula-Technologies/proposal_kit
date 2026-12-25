@@ -1,4 +1,4 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/db/server";
 import { appUrl } from "@/lib/billing";
 import { isCronRequest } from "@/lib/cron/auth";
 import { runClientReminders } from "@/lib/cron/client-reminders";
@@ -16,17 +16,17 @@ export async function GET(request: Request) {
   if (!isCronRequest(request)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const supabase = createServiceClient();
+  const db = createServiceClient();
   const baseUrl = appUrl(request);
-  const trial = await runTrialReminders(supabase, baseUrl);
-  const clients = await runClientReminders(supabase, baseUrl);
+  const trial = await runTrialReminders(db, baseUrl);
+  const clients = await runClientReminders(db, baseUrl);
   const errors = [...trial.errors, ...clients.errors];
   for (const error of errors) await reportError("cron-daily", error);
 
   // Health checks read this to spot a cron job that stopped running.
-  await markCronRun(supabase, "daily");
-  const digest = await sendErrorDigest(supabase, baseUrl);
-  await pruneEvents(supabase);
+  await markCronRun(db, "daily");
+  const digest = await sendErrorDigest(db, baseUrl);
+  await pruneEvents(db);
 
   return Response.json(
     { trialReminders: trial.sent, clientReminders: clients.sent, errors, errorDigest: digest },
@@ -39,13 +39,13 @@ export async function GET(request: Request) {
  * days that had any. Returns how many errors it reported.
  */
 async function sendErrorDigest(
-  supabase: ReturnType<typeof createServiceClient>,
+  db: ReturnType<typeof createServiceClient>,
   baseUrl: string
 ) {
   const to = process.env.ADMIN_EMAIL;
   if (!to) return 0;
   const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
-  const { data } = await supabase
+  const { data } = await db
     .from("app_events")
     .select("source, message")
     .eq("level", "error")
@@ -64,7 +64,7 @@ async function sendErrorDigest(
         ...groups
           .slice(0, 10)
           .map((g) => `${g.source}: ${g.count}× (latest: ${g.latest.slice(0, 200)})`),
-        "Full details are in the app_events table in Supabase.",
+        "Full details are in the app_events table (Neon SQL Editor).",
       ],
       linkUrl: `${baseUrl}/api/health`,
       linkLabel: "Check app health",

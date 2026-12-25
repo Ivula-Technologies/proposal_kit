@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { loadEntitlement, UPGRADE_REQUIRED } from "@/lib/billing";
 import { parseExpiry } from "@/lib/followups";
 import { defaultSelection, depositFromPercent, documentTotal, parseDepositPercent } from "@/lib/pricing";
@@ -91,10 +91,10 @@ export async function PATCH(
   props: { params: Promise<{ id: string }> }
 ) {
   const params = await props.params;
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -193,10 +193,10 @@ export async function DELETE(
   props: { params: Promise<{ id: string }> }
 ) {
   const params = await props.params;
-  const supabase = await createClient();
+  const db = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await db.auth.getUser();
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -208,7 +208,7 @@ export async function DELETE(
 
   // Signed proposals are the record of an agreement, so they stay. RLS
   // limits the delete to workspaces the person belongs to.
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from("proposals")
     .delete()
     .eq("id", params.id)

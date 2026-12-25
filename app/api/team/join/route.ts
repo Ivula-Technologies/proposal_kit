@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/db/server";
 import { appUrl, loadEntitlement } from "@/lib/billing";
 import { setWorkspaceCookie } from "@/lib/team-cookie";
 import { hashInviteToken, inviteProblem, isInviteToken, roleIn } from "@/lib/workspace";
